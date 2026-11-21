@@ -18,8 +18,11 @@ interface HomeHubProps {
   preferredLevel: LevelNumber | null;
   selectedLevel: LevelNumber | null;
   completedLessons: Record<string, LessonCompletionRecord>;
+  dailyLockActive: boolean;
+  dailyLockNotice: string;
   onSelectLevel: (level: LevelNumber | null) => void;
   onStartLesson: (lesson: CurriculumLesson) => void;
+  canStartLesson: (lesson: CurriculumLesson) => boolean;
 }
 
 const LEVEL_PASTEL_THEME: Record<
@@ -50,8 +53,11 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   preferredLevel,
   selectedLevel,
   completedLessons,
+  dailyLockActive,
+  dailyLockNotice,
   onSelectLevel,
   onStartLesson,
+  canStartLesson,
 }) => {
   const levelList: LevelNumber[] = [1, 2, 3, 4];
   const todaysQuest = getTodaysQuest(studentId, preferredLevel);
@@ -75,6 +81,9 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const isLessonUnlocked = (lesson: CurriculumLesson): boolean =>
     lesson.lessonNumber <= todaysQuest.lessonNumber || Boolean(completedLessons[lesson.key]);
 
+  const isLessonClickable = (lesson: CurriculumLesson): boolean =>
+    canStartLesson ? canStartLesson(lesson) : isLessonUnlocked(lesson);
+
   const selectedLevelLessons = selectedLevel
     ? CURRICULUM_LESSONS.filter((l) => l.level === selectedLevel)
     : [];
@@ -82,6 +91,15 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
+      {dailyLockActive && (
+        <div
+          role="status"
+          className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800"
+        >
+          {dailyLockNotice ||
+            'You finished today’s new quest! A new lesson unlocks tomorrow — replays are always open.'}
+        </div>
+      )}
       {/* Merged Hero + Today's Quest Start Card with Progress Ring */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-0 items-stretch bg-white rounded-3xl border border-slate-200/90 overflow-hidden shadow-[0_3px_0_0_rgba(15,23,42,0.05)]">
         <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-center space-y-4">
@@ -323,17 +341,20 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       const done = completedLessons[lesson.key];
                       const isTodays = todaysQuest.lessonNumber === lesson.lessonNumber;
                       const unlocked = isLessonUnlocked(lesson);
+                      const clickable = isLessonClickable(lesson);
 
                       return (
                         <button
                           key={lesson.lessonNumber}
                           type="button"
-                          disabled={!unlocked}
-                          aria-disabled={!unlocked}
-                          onClick={() => unlocked && onStartLesson(lesson)}
+                          disabled={!clickable}
+                          aria-disabled={!clickable}
+                          onClick={() => clickable && onStartLesson(lesson)}
                           className={`min-h-[52px] text-left rounded-xl border px-3.5 py-2 transition-all flex items-center justify-between gap-2 ${
                             !unlocked
                               ? 'border-slate-200 bg-slate-100/80 text-slate-400 cursor-not-allowed'
+                              : !clickable
+                              ? 'border-amber-200 bg-amber-50/60 text-amber-700 cursor-not-allowed'
                               : isTodays
                               ? 'border-amber-500 bg-amber-50 ring-2 ring-amber-200 active:scale-98'
                               : done
@@ -351,7 +372,13 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                             </div>
                             <div className="text-xs font-medium text-slate-500">
                               {lesson.stageLabel}
-                              {!unlocked ? ' · Locked' : isTodays ? ' · Up Next' : ''}
+                              {!unlocked
+                                ? ' · Locked'
+                                : !clickable
+                                ? ' · New quest tomorrow'
+                                : isTodays
+                                ? ' · Up Next'
+                                : ''}
                             </div>
                           </div>
 
@@ -388,16 +415,19 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                   const done = completedLessons[lesson.key];
                   const isTodays = todaysQuest.lessonNumber === lesson.lessonNumber;
                   const unlocked = isLessonUnlocked(lesson);
+                  const clickable = isLessonClickable(lesson);
 
                   return (
                     <button
                       key={lesson.lessonNumber}
                       type="button"
-                      disabled={!unlocked}
-                      aria-disabled={!unlocked}
-                      onClick={() => unlocked && onStartLesson(lesson)}
+                      disabled={!clickable}
+                      aria-disabled={!clickable}
+                      onClick={() => clickable && onStartLesson(lesson)}
                       className={`min-h-[52px] text-left rounded-xl border px-3 py-2 transition-all flex flex-col justify-between gap-1 ${
                         !unlocked
+                          ? 'border-amber-200/70 bg-white/60 text-slate-400 cursor-not-allowed'
+                          : !clickable
                           ? 'border-amber-200/70 bg-white/60 text-slate-400 cursor-not-allowed'
                           : isTodays
                           ? 'border-amber-500 bg-white ring-2 ring-amber-300 active:scale-98'
@@ -425,7 +455,13 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                         )}
                       </div>
                       <span className="text-[11px] font-medium text-slate-500">
-                        {!unlocked ? 'Locked' : isTodays ? 'Up Next' : lesson.stageLabel}
+                        {!unlocked
+                          ? 'Locked'
+                          : !clickable
+                          ? 'New quest tomorrow'
+                          : isTodays
+                          ? 'Up Next'
+                          : lesson.stageLabel}
                       </span>
                     </button>
                   );

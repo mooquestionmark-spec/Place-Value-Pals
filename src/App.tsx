@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, Volume2, VolumeX } from 'lucide-react';
 import {
   CURRICULUM_LESSONS,
@@ -9,6 +9,20 @@ import {
 } from './types/game';
 import { parseLaunchHash } from './utils/hashLaunch';
 import { generateRoundQuestions } from './engine/mathEngine';
+import {
+  EmbeddedLessonRecord,
+  buildEmbeddedCompletedRecords,
+} from './utils/sproutDeskData';
+import {
+  EmbeddedHostState,
+  SproutDeskBridge,
+} from './utils/sproutDeskBridge';
+import {
+  LessonRoundResult,
+  castleStarsForScore,
+  decideEventType,
+} from './utils/sproutDeskData';
+import { markLessonCompleted } from './utils/lessonStore';
 import { LessonCompletionRecord, getCompletedLessons } from './utils/lessonStore';
 import { soundEngine } from './utils/sound';
 import { HomeHub } from './components/HomeHub';
@@ -56,20 +70,80 @@ export default function App() {
       : []
   );
 
-  const [completedLessons, setCompletedLessons] = useState<
+  // Standalone completion records (localStorage). Not used once embedded.
+  const [standaloneCompleted, setStandaloneCompleted] = useState<
     Record<string, LessonCompletionRecord>
   >(() => getCompletedLessons(initialLaunch.studentId));
-  const [roundScore, setRoundScore] = useState(0);
-  const [roundTimeSpent, setRoundTimeSpent] = useState(0);
-  const [roundKey, setRoundKey] = useState(0);
-  const [muted, setMuted] = useState(false);
+
+  // Embedded host state (SproutDesk as source of truth once HOST_INIT lands).
+  const [embeddedHostState, setEmbeddedHostState] = useState<EmbeddedHostState | null>(null);
+  const [embeddedRecords, setEmbeddedRecords] = useState<Record<string, EmbeddedLessonRecord>>({});
+  const [awaitingHostInit, setAwaitingHostInit] = useState<boolean>(
+    typeof window !== 'undefined' && window.parent !== window
+  );
+  const [saveState, setSaveState] = useState<'idle' | 'pending' | 'saved' | 'rejected'>('idle');
+  const [syncNotice, setSyncNotice] = useState<string>('');
+  const bridgeRef = useRef<SproutDeskBridge | null>(null);
+  const pendingEventRef = useRef<string | null>(null);
+
+  const hydrateFromHost = useCallback((state: EmbeddedHostState) => {
+    setEmbeddedHostState(state);
+    setAwaitingHostInit(false);
+    setEmbeddedRecords(
+      buildEmbeddedCompletedRecords(state.completedLevels, state.extraState)
+    );
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.parent === window) return; // standalone
+
+    const bridge = new SproutDeskBridge({
+      onHostInit: hydrateFromHost,
+      onStateSync: (state, accepted, eventId, reason) => {
+        hydrateFromHost(state);
+        if (pendingEventRef.current && eventId !== pendingEventRef.current) return;
+        if (accepted) {
+          pendingEventRef.current = null;
+          setSyncNotice('');
+          setSaveState('saved');
+        } else {
+          pendingEventRef.current = null;
+          setSaveState('rejected');
+          setSyncNotice(
+            reason
+              ? `SproutDesk could not save this result: ${reason}`
+              : 'SproutDesk could not save this result right now. Try again in a moment.'
+          );
+        }
+      },
+    });
+    bridgeRef.current = bridge;
+    bridge.start();
+    return () => bridge.stop();
+  }, [hydrateFromHost]);
+
+  const isEmbedded = embeddedHostState !== null;
+  const activeStudentId = isEmbedded
+    ? embeddedHostState.studentId
+    : launchContext.studentId;
+  const activeStudentName = isEmbedded
+    ? embeddedHostState.studentName
+    : launchContext.studentName;
+
+  const completedLessons: Record<string, LessonCompletionRecord> = isEmbedded
+    ? embeddedRecords
+    : standaloneCompleted;
+
+  const dailyLockActive = isEmbedded ? !embeddedHostState.canUnlockNewLevelToday : false;
 
   // React to hash changes if SproutDesk navigates with updated hash params
   useEffect(() => {
     const onHashChange = () => {
+      if (bridgeRef.current?.isEmbeddedEstablished) return; // host owns state
       const parsed = parseLaunchHash();
       setLaunchContext(parsed);
-      setCompletedLessons(getCompletedLessons(parsed.studentId));
+      setCompletedLessonsSafe(getCompletedLessons(parsed.studentId));
 
       const directLesson = resolveLaunchLesson(parsed);
       if (directLesson) {
@@ -93,6 +167,15 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
+  const setCompletedLessonsSafe = (updated: Record<string, LessonCompletionRecord>) => {
+    setStandaloneCompleted(updated);
+  };
+
+  const [roundScore, setRoundScore] = useState(0);
+  const [roundTimeSpent, setRoundTimeSpent] = useState(0);
+  const [roundKey, setRoundKey] = useState(0);
+  const [muted, setMuted] = useState(false);
+
   const toggleSound = () => {
     const next = !muted;
     setMuted(next);
@@ -114,9 +197,69 @@ export default function App() {
     setScreen('results');
   }, []);
 
+  const handleRoundResult = useCallback(
+    (score: number) => {
+      if (!activeLesson) return;
+      const castleStars = castleStarsForScore(score);
+
+      if (bridgeRef.current?.isEmbeddedEstablished && embeddedHostState) {
+        const result: LessonRoundResult = {
+          lessonNumber: activeLesson.lessonNumber,
+          score,
+          castleStars,
+          level: activeLesson.level,
+          skill:
+            activeLesson.selection === 'mixed'
+              ? 'mixed-review'
+              : activeLesson.selection,
+          stage: activeLesson.stageLabel,
+          completedAt: new Date().toISOString(),
+        };
+        const eventType = decideEventType(
+          embeddedHostState.completedLevels,
+          activeLesson.lessonNumber
+        );
+        const event = bridgeRef.current.sendLessonEvent(eventType, result);
+        pendingEventRef.current = event ? event.eventId : null;
+        setSaveState(event ? 'pending' : 'rejected');
+        if (!event) {
+          setSyncNotice('SproutDesk could not save this result right now.');
+        }
+        return;
+      }
+
+      // Standalone: keep the existing localStorage behavior untouched.
+      const updated = markLessonCompleted(
+        launchContext.studentId,
+        activeLesson.lessonNumber,
+        score
+      );
+      setStandaloneCompleted(updated);
+      setSaveState('saved');
+    },
+    [activeLesson, embeddedHostState, launchContext.studentId]
+  );
+
   const handleGoHome = () => {
     setScreen('hub');
   };
+
+  const canStartLesson = (lesson: CurriculumLesson): boolean => {
+    const completed = Boolean(completedLessons[lesson.key]);
+    if (completed) return true; // replays always allowed
+    return !dailyLockActive;
+  };
+
+  if (awaitingHostInit) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F5F0] text-slate-900">
+        <div className="text-center space-y-3 px-6">
+          <div className="font-display text-2xl font-bold">Getting your quest ready…</div>
+          <p className="text-sm text-slate-600">Talking to SproutDesk.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F5F0] text-slate-900">
@@ -133,14 +276,14 @@ export default function App() {
           </button>
 
           {/* Zone 2: Quiet Student Context */}
-          {(launchContext.studentName !== 'Friend' || selectedLevel !== null) && (
+          {(activeStudentName !== 'Friend' || selectedLevel !== null) && (
             <nav className="hidden sm:flex items-center gap-3 text-sm font-medium text-slate-600">
-              {launchContext.studentName !== 'Friend' && (
+              {activeStudentName !== 'Friend' && (
                 <span className="whitespace-nowrap">
-                  Playing as <strong className="text-slate-900">{launchContext.studentName}</strong>
+                  Playing as <strong className="text-slate-900">{activeStudentName}</strong>
                 </span>
               )}
-              {launchContext.studentName !== 'Friend' && selectedLevel !== null && (
+              {activeStudentName !== 'Friend' && selectedLevel !== null && (
                 <span aria-hidden="true">·</span>
               )}
               {selectedLevel !== null && (
@@ -155,7 +298,7 @@ export default function App() {
             </nav>
           )}
 
-          {/* Zone 3: Sound Mute + Back to SproutDesk Action */}
+          {/* Zone 3: Sound Mute + Back/Close Action */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
@@ -176,13 +319,29 @@ export default function App() {
               )}
             </button>
 
-            <a
-              href={SPROUTDESK_URL}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-            >
-              <span>Back to SproutDesk</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+            {!isEmbedded && (
+              <a
+                href={SPROUTDESK_URL}
+                className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              >
+                <span>Back to SproutDesk</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+            {isEmbedded && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (bridgeRef.current && embeddedHostState) {
+                    // Ask host to close by signaling via hash navigation back; safest is postMessage-free: just go to hub
+                    setScreen('hub');
+                  }
+                }}
+                className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              >
+                <span>Back to SproutDesk</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -191,13 +350,20 @@ export default function App() {
       <main className="flex-1">
         {screen === 'hub' && (
           <HomeHub
-            studentId={launchContext.studentId}
-            studentName={launchContext.studentName}
+            studentId={activeStudentId}
+            studentName={activeStudentName}
             preferredLevel={launchContext.level}
             selectedLevel={selectedLevel}
             completedLessons={completedLessons}
+            dailyLockActive={dailyLockActive}
             onSelectLevel={setSelectedLevel}
             onStartLesson={handleStartLesson}
+            canStartLesson={canStartLesson}
+            dailyLockNotice={
+              dailyLockActive
+                ? 'You finished today’s new quest! Ask a parent to unlock another one, or replay a favorite lesson. A new lesson unlocks tomorrow.'
+                : ''
+            }
           />
         )}
 
@@ -208,7 +374,7 @@ export default function App() {
             selection={activeLesson.selection}
             lessonLabel={`${activeLesson.title} (${activeLesson.stageLabel})`}
             questions={roundQuestions}
-            studentName={launchContext.studentName}
+            studentName={activeStudentName}
             onFinish={handleFinishRound}
             onExitToActivities={() => setScreen('hub')}
           />
@@ -216,14 +382,17 @@ export default function App() {
 
         {screen === 'results' && activeLesson && (
           <ResultsView
-            studentId={launchContext.studentId}
-            studentName={launchContext.studentName}
+            studentId={activeStudentId}
+            studentName={activeStudentName}
             lesson={activeLesson}
             score={roundScore}
             totalQuestions={roundQuestions.length}
             timeSpent={roundTimeSpent}
             sproutDeskUrl={SPROUTDESK_URL}
-            onLessonCompleted={setCompletedLessons}
+            isEmbedded={isEmbedded}
+            saveState={saveState}
+            syncNotice={syncNotice}
+            onResult={handleRoundResult}
             onPlayAgain={() => handleStartLesson(activeLesson)}
             onPickActivity={() => setScreen('hub')}
           />

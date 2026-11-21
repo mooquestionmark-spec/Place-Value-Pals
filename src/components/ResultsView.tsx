@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, CheckCircle2, Home, RotateCcw, Star } from 'lucide-react';
+import { Award, CheckCircle2, Home, RotateCcw, Star, XCircle } from 'lucide-react';
 import { ACTIVITIES, CurriculumLesson, LEVELS } from '../types/game';
-import { saveProgress } from '../progress.js';
 import { LessonCompletionRecord, markLessonCompleted } from '../utils/lessonStore';
 import { soundEngine } from '../utils/sound';
 import { SirPipBadge } from './SirPipMascot';
@@ -14,7 +13,10 @@ interface ResultsViewProps {
   totalQuestions: number;
   timeSpent: number;
   sproutDeskUrl: string;
-  onLessonCompleted: (updated: Record<string, LessonCompletionRecord>) => void;
+  isEmbedded: boolean;
+  saveState: 'idle' | 'pending' | 'saved' | 'rejected';
+  syncNotice: string;
+  onResult: (score: number) => void;
   onPlayAgain: () => void;
   onPickActivity: () => void;
 }
@@ -27,13 +29,14 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   totalQuestions,
   timeSpent,
   sproutDeskUrl,
-  onLessonCompleted,
+  isEmbedded,
+  saveState,
+  syncNotice,
+  onResult,
   onPlayAgain,
   onPickActivity,
 }) => {
   const stars = score >= 9 ? 3 : score >= 6 ? 2 : 1;
-  const skillKey =
-    lesson.selection === 'mixed' ? 'mixed-review' : ACTIVITIES[lesson.selection].skillKey;
 
   const [saveMessage, setSaveMessage] = useState<string>('');
   const savedOnceRef = useRef(false);
@@ -44,22 +47,17 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
     soundEngine.playFanfare(stars);
 
-    const updated = markLessonCompleted(studentId, lesson.lessonNumber, score);
-    onLessonCompleted(updated);
-
-    const res = saveProgress({
-      studentId,
-      game: 'place-value-pals',
-      skill: skillKey,
-      score,
-      level: lesson.level,
-      timeSpent,
-      date: new Date().toISOString(),
-    });
-    if (res && res.message) {
-      setSaveMessage(res.message);
+    if (!isEmbedded) {
+      markLessonCompleted(studentId, lesson.lessonNumber, score);
+      setSaveMessage('Progress saved');
     }
-  }, [studentId, skillKey, lesson.lessonNumber, lesson.level, score, timeSpent, stars, onLessonCompleted]);
+    onResult(score);
+  }, [studentId, lesson.lessonNumber, score, isEmbedded, onResult]);
+
+  const showSaved = saveState === 'saved' && !isEmbedded;
+  const showPending = isEmbedded && saveState === 'pending';
+  const showEmbeddedSaved = isEmbedded && saveState === 'saved';
+  const showRejected = isEmbedded && saveState === 'rejected';
 
   const headline =
     stars === 3
@@ -125,22 +123,55 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         </div>
 
         {/* Phase 1 Demo Progress Saved Confirmation */}
-        {saveMessage && (
+        {saveMessage && !isEmbedded && (
           <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-800">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{saveMessage}</span>
           </div>
         )}
 
+        {showPending && (
+          <div className="inline-flex items-center gap-2 rounded-xl bg-slate-50 border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600">
+            <span>Saving to SproutDesk…</span>
+          </div>
+        )}
+        {showEmbeddedSaved && (
+          <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-800">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>Saved to SproutDesk</span>
+          </div>
+        )}
+        {showRejected && (
+          <div className="inline-flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-800 text-left">
+            <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <span>
+              {syncNotice ||
+                'SproutDesk could not save this result. Your best stars are safe — try again soon.'}
+            </span>
+          </div>
+        )}
+
         {/* Primary CTA: Back to SproutDesk + Quiet Secondary Actions */}
         <div className="space-y-3 pt-2">
-          <a
-            href={sproutDeskUrl}
-            className="min-h-[56px] w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-display text-lg font-bold inline-flex items-center justify-center gap-2.5 shadow-sm transition-transform"
-          >
-            <Home className="w-5 h-5" />
-            <span>Lesson Complete · Back to SproutDesk</span>
-          </a>
+          {!isEmbedded && (
+            <a
+              href={sproutDeskUrl}
+              className="min-h-[56px] w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-display text-lg font-bold inline-flex items-center justify-center gap-2.5 shadow-sm transition-transform"
+            >
+              <Home className="w-5 h-5" />
+              <span>Lesson Complete · Back to SproutDesk</span>
+            </a>
+          )}
+          {isEmbedded && (
+            <button
+              type="button"
+              onClick={onPickActivity}
+              className="min-h-[56px] w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-display text-lg font-bold inline-flex items-center justify-center gap-2.5 shadow-sm transition-transform"
+            >
+              <Home className="w-5 h-5" />
+              <span>Back to Quests</span>
+            </button>
+          )}
 
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
