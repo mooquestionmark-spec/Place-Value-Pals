@@ -1,0 +1,6 @@
+{
+  "name": "Place Value Pals",
+  "description": "A kid-friendly castle treasure base-ten math game for ages 7–9 built for SproutDesk.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
