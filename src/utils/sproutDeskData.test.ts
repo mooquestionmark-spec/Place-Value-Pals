@@ -1,4 +1,8 @@
 // @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  FIRST_HALF_END,
   TOTAL_LESSONS,
   buildEmbeddedCompletedRecords,
   castleStarsForScore,

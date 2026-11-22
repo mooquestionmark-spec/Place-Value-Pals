@@ -77,9 +77,25 @@ function readCharString(value: unknown, fill: string, allowed: string): string {
   const raw = typeof value === 'string' ? value : '';
   for (let i = 0; i < FIRST_HALF_END; i += 1) {
     const ch = raw.charAt(i);
-    out += allowed.includes(ch) ? ch : fill;
+    out += ch && allowed.includes(ch) ? ch : fill;
   }
   return out;
+}
+
+function blankExtraState(): ExtraStateMap {
+  return {
+    stars_1_56: '0'.repeat(FIRST_HALF_END),
+    stars_57_112: '0'.repeat(FIRST_HALF_END),
+    scores_1_56: '-'.repeat(FIRST_HALF_END),
+    scores_57_112: '-'.repeat(FIRST_HALF_END),
+    lastLessonNum: 0,
+    lastLevel: 0,
+    lastSkill: '',
+    lastStage: '',
+    lastScore: 0,
+    lastCastleStars: 0,
+    lastCompletedAt: '',
+  };
 }
 
 function encodeStarChar(stars: number): string {
@@ -122,17 +138,11 @@ export function mergeExtraState(
   const prevScoresB = readCharString(existing?.['scores_57_112'], '-', SCORE_CHARS);
 
   const out: ExtraStateMap = {
+    ...blankExtraState(),
     stars_1_56: prevStarsA,
     stars_57_112: prevStarsB,
     scores_1_56: prevScoresA,
     scores_57_112: prevScoresB,
-    lastLessonNum: 0,
-    lastLevel: 0,
-    lastSkill: '',
-    lastStage: '',
-    lastScore: 0,
-    lastCastleStars: 0,
-    lastCompletedAt: '',
   };
 
   const n = result.lessonNumber;

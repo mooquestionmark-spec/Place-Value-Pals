@@ -62,6 +62,12 @@ function nextEventId(): string {
   return `pvp_${Date.now()}_${eventIdCounter}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+export const DEFAULT_TRUSTED_HOST_ORIGINS = ['https://sproutdesk.app'];
+
+export interface SproutDeskBridgeOptions {
+  trustedOrigins?: string[];
+}
+
 export interface BridgeHandlers {
   onHostInit: (init: EmbeddedHostState) => void;
   onStateSync: (state: EmbeddedHostState, accepted: boolean, eventId: string, reason?: string) => void;
@@ -74,9 +80,11 @@ export class SproutDeskBridge {
   private pending: Map<string, PendingGameEvent> = new Map();
   private listener: ((e: MessageEvent) => void) | null = null;
   private handlers: BridgeHandlers;
+  private trustedOrigins: string[];
 
-  constructor(handlers: BridgeHandlers) {
+  constructor(handlers: BridgeHandlers, options: SproutDeskBridgeOptions = {}) {
     this.handlers = handlers;
+    this.trustedOrigins = options.trustedOrigins ?? DEFAULT_TRUSTED_HOST_ORIGINS;
   }
 
   get isEmbeddedEstablished(): boolean {
@@ -118,6 +126,7 @@ export class SproutDeskBridge {
 
   private handleMessage(e: MessageEvent): void {
     if (e.source !== window.parent) return;
+    if (!this.trustedOrigins.includes(e.origin)) return;
     const msg = e.data as HostIncomingMessage | null;
     if (!msg || typeof msg !== 'object') return;
 

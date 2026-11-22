@@ -1,8 +1,14 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SproutDeskBridge } from './sproutDeskBridge';
 
 const HOST_ORIGIN = 'https://sproutdesk.test';
+
+function makeBridge(handlers: { onHostInit: ReturnType<typeof vi.fn>; onStateSync: ReturnType<typeof vi.fn> }) {
+  // Tests run against a fake origin, so trust it explicitly.
+  return new SproutDeskBridge(handlers, { trustedOrigins: [HOST_ORIGIN] });
+}
 
 function fakeEmbeddedWindow() {
   // Simulate being framed: window.parent must !== window and postMessage must
@@ -72,7 +78,7 @@ describe('SproutDeskBridge protocol', () => {
   });
 
   it('sends GAME_READY with exact protocol and gameId using *', () => {
-    const bridge = new SproutDeskBridge({ onHostInit: vi.fn(), onStateSync: vi.fn() });
+    const bridge = makeBridge({ onHostInit: vi.fn(), onStateSync: vi.fn() });
     bridge.start();
 
     expect(env.posted).toHaveLength(1);
@@ -88,7 +94,7 @@ describe('SproutDeskBridge protocol', () => {
 
   it('hydrates from HOST_INIT and reports embedded state', () => {
     const onHostInit = vi.fn();
-    const bridge = new SproutDeskBridge({ onHostInit, onStateSync: vi.fn() });
+    const bridge = makeBridge({ onHostInit, onStateSync: vi.fn() });
     bridge.start();
 
     env.dispatch(
@@ -117,7 +123,7 @@ describe('SproutDeskBridge protocol', () => {
 
   it('ignores HOST_INIT from an unexpected origin', () => {
     const onHostInit = vi.fn();
-    const bridge = new SproutDeskBridge({ onHostInit, onStateSync: vi.fn() });
+    const bridge = makeBridge({ onHostInit, onStateSync: vi.fn() });
     bridge.start();
 
     env.dispatch(
@@ -130,7 +136,7 @@ describe('SproutDeskBridge protocol', () => {
   });
 
   it('sends GAME_EVENT to the captured host origin with sessionId and unique eventIds', () => {
-    const bridge = new SproutDeskBridge({ onHostInit: vi.fn(), onStateSync: vi.fn() });
+    const bridge = makeBridge({ onHostInit: vi.fn(), onStateSync: vi.fn() });
     bridge.start();
     env.dispatch(
       {
@@ -157,13 +163,16 @@ describe('SproutDeskBridge protocol', () => {
       (p) => (p.message as { type?: string }).type === 'GAME_EVENT'
     );
     expect(gameEvents).toHaveLength(2);
+    const levelIds = gameEvents.map(
+      (g) => (g.message as { levelId: string }).levelId
+    );
+    expect(levelIds).toEqual(['lesson_7', 'lesson_8']);
     for (const g of gameEvents) {
       expect(g.targetOrigin).toBe(HOST_ORIGIN);
       const msg = g.message as Record<string, unknown>;
       expect(msg.protocol).toBe('sproutdesk-game-v1');
       expect(msg.gameId).toBe('place_value_pals');
       expect(msg.sessionId).toBe('sess-42');
-      expect(msg.levelId).toBe('lesson_7');
       expect(msg.eventType).toBe('LEVEL_COMPLETED');
     }
     bridge.stop();
@@ -171,7 +180,7 @@ describe('SproutDeskBridge protocol', () => {
 
   it('treats only accepted === true as success (strict)', () => {
     const onStateSync = vi.fn();
-    const bridge = new SproutDeskBridge({ onHostInit: vi.fn(), onStateSync });
+    const bridge = makeBridge({ onHostInit: vi.fn(), onStateSync });
     bridge.start();
     env.dispatch(
       {
@@ -214,7 +223,7 @@ describe('SproutDeskBridge protocol', () => {
 
   it('rejects HOST_STATE_SYNC from a different origin after HOST_INIT', () => {
     const onStateSync = vi.fn();
-    const bridge = new SproutDeskBridge({ onHostInit: vi.fn(), onStateSync });
+    const bridge = makeBridge({ onHostInit: vi.fn(), onStateSync });
     bridge.start();
     env.dispatch(
       {
@@ -243,7 +252,7 @@ describe('SproutDeskBridge protocol', () => {
 
   it('ignores sync responses for unknown eventIds', () => {
     const onStateSync = vi.fn();
-    const bridge = new SproutDeskBridge({ onHostInit: vi.fn(), onStateSync });
+    const bridge = makeBridge({ onHostInit: vi.fn(), onStateSync });
     bridge.start();
     env.dispatch(
       {
@@ -266,7 +275,7 @@ describe('SproutDeskBridge protocol', () => {
     const setSpy = vi.spyOn(Storage.prototype, 'setItem');
     const getSpy = vi.spyOn(Storage.prototype, 'getItem');
 
-    const bridge = new SproutDeskBridge({ onHostInit: vi.fn(), onStateSync: vi.fn() });
+    const bridge = makeBridge({ onHostInit: vi.fn(), onStateSync: vi.fn() });
     bridge.start();
     env.dispatch(
       {
@@ -295,7 +304,7 @@ describe('SproutDeskBridge protocol', () => {
   });
 
   it('cleans up listeners on stop()', () => {
-    const bridge = new SproutDeskBridge({ onHostInit: vi.fn(), onStateSync: vi.fn() });
+    const bridge = makeBridge({ onHostInit: vi.fn(), onStateSync: vi.fn() });
     bridge.start();
     expect(env.listeners.size).toBeGreaterThan(0);
     bridge.stop();
@@ -303,7 +312,7 @@ describe('SproutDeskBridge protocol', () => {
   });
 
   it('sends REPLAY_COMPLETED eventType when instructed', () => {
-    const bridge = new SproutDeskBridge({ onHostInit: vi.fn(), onStateSync: vi.fn() });
+    const bridge = makeBridge({ onHostInit: vi.fn(), onStateSync: vi.fn() });
     bridge.start();
     env.dispatch(
       {
