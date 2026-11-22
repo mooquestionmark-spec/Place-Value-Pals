@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Award, CheckCircle2, Home, RotateCcw, Star, XCircle } from 'lucide-react';
-import { ACTIVITIES, CurriculumLesson, LEVELS } from '../types/game';
-import { LessonCompletionRecord, markLessonCompleted } from '../utils/lessonStore';
+import { CurriculumLesson, LEVELS } from '../types/game';
+import { markLessonCompleted } from '../utils/lessonStore';
 import { soundEngine } from '../utils/sound';
 import { SirPipBadge } from './SirPipMascot';
 
@@ -54,7 +54,6 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     onResult(score);
   }, [studentId, lesson.lessonNumber, score, isEmbedded, onResult]);
 
-  const showSaved = saveState === 'saved' && !isEmbedded;
   const showPending = isEmbedded && saveState === 'pending';
   const showEmbeddedSaved = isEmbedded && saveState === 'saved';
   const showRejected = isEmbedded && saveState === 'rejected';

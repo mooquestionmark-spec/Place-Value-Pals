@@ -10,20 +10,21 @@ import {
 import { parseLaunchHash } from './utils/hashLaunch';
 import { generateRoundQuestions } from './engine/mathEngine';
 import {
-  EmbeddedLessonRecord,
-  buildEmbeddedCompletedRecords,
-} from './utils/sproutDeskData';
-import {
   EmbeddedHostState,
   SproutDeskBridge,
 } from './utils/sproutDeskBridge';
 import {
+  EmbeddedLessonRecord,
   LessonRoundResult,
+  buildEmbeddedCompletedRecords,
   castleStarsForScore,
   decideEventType,
 } from './utils/sproutDeskData';
-import { markLessonCompleted } from './utils/lessonStore';
-import { LessonCompletionRecord, getCompletedLessons } from './utils/lessonStore';
+import {
+  LessonCompletionRecord,
+  getCompletedLessons,
+  markLessonCompleted,
+} from './utils/lessonStore';
 import { soundEngine } from './utils/sound';
 import { HomeHub } from './components/HomeHub';
 import { RoundView } from './components/RoundView';
@@ -331,15 +332,10 @@ export default function App() {
             {isEmbedded && (
               <button
                 type="button"
-                onClick={() => {
-                  if (bridgeRef.current && embeddedHostState) {
-                    // Ask host to close by signaling via hash navigation back; safest is postMessage-free: just go to hub
-                    setScreen('hub');
-                  }
-                }}
+                onClick={() => setScreen('hub')}
                 className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
               >
-                <span>Back to SproutDesk</span>
+                <span>Back to Quests</span>
               </button>
             )}
           </div>
