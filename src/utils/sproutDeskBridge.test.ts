@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import { SproutDeskBridge } from './sproutDeskBridge';
 
 const HOST_ORIGIN = 'https://sproutdesk.test';
 
-function makeBridge(handlers: { onHostInit: ReturnType<typeof vi.fn>; onStateSync: ReturnType<typeof vi.fn> }) {
+function makeBridge(handlers: { onHostInit: Mock; onStateSync: Mock }) {
   // Tests run against a fake origin, so trust it explicitly.
   return new SproutDeskBridge(handlers, { trustedOrigins: [HOST_ORIGIN] });
 }

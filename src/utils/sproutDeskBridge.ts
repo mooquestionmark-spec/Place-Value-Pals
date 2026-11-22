@@ -35,10 +35,6 @@ export interface PendingGameEvent {
   result: LessonRoundResult;
 }
 
-type HostIncomingMessage =
-  | { type: 'HOST_INIT'; sessionId?: string; progress?: HostInitProgress; studentId?: string; studentName?: string; canUnlockNewLevelToday?: boolean }
-  | { type: 'HOST_STATE_SYNC'; eventId?: string; sessionId?: string; accepted?: unknown; progress?: HostInitProgress; canUnlockNewLevelToday?: boolean; reason?: string };
-
 interface HostSyncPayload {
   eventId?: string;
   sessionId?: string;
@@ -48,11 +44,13 @@ interface HostSyncPayload {
   reason?: string;
 }
 
-type HostIncomingMessage =
-  | { type: 'HOST_INIT'; sessionId?: string; progress?: HostInitProgress; studentId?: string; studentName?: string; canUnlockNewLevelToday?: boolean }
-  | ({ type: 'HOST_STATE_SYNC' } & HostSyncPayload);
+interface HostInitPayload extends HostSyncPayload {
+  type: 'HOST_INIT';
+  studentId?: string;
+  studentName?: string;
+}
 
-function isValidHostInitPayload(msg: unknown): msg is HostIncomingMessage {
+function isValidHostInitPayload(msg: unknown): msg is HostInitPayload {
   return (
     typeof msg === 'object' &&
     msg !== null &&
@@ -60,7 +58,7 @@ function isValidHostInitPayload(msg: unknown): msg is HostIncomingMessage {
   );
 }
 
-function looksLikeHostSync(msg: unknown): msg is ({ type: 'HOST_STATE_SYNC' } & HostSyncPayload) {
+function looksLikeHostSync(msg: unknown): msg is HostSyncPayload {
   return (
     typeof msg === 'object' &&
     msg !== null &&
@@ -140,7 +138,7 @@ export class SproutDeskBridge {
   private handleMessage(e: MessageEvent): void {
     if (e.source !== window.parent) return;
     if (!this.trustedOrigins.includes(e.origin)) return;
-    const msg = e.data as HostIncomingMessage | null;
+    const msg = e.data as (HostInitPayload | HostSyncPayload | null);
     if (!msg || typeof msg !== 'object') return;
 
     if (isValidHostInitPayload(msg)) {
