@@ -153,19 +153,19 @@ export function mergeExtraState(
   const starsKey = firstHalf ? 'stars_1_56' : 'stars_57_112';
   const scoresKey = firstHalf ? 'scores_1_56' : 'scores_57_112';
 
-  const prevStars = decodeStarChar(out[starsKey].charAt(idx));
+  const prevStars = decodeStarChar(String(out[starsKey]).charAt(idx));
   const nextStars = Math.min(3, Math.max(1, Math.round(result.castleStars)));
   const mergedStars = encodeStarChar(Math.max(prevStars, nextStars));
   out[starsKey] =
-    out[starsKey].slice(0, idx) + mergedStars + out[starsKey].slice(idx + 1);
+    String(out[starsKey]).slice(0, idx) + mergedStars + String(out[starsKey]).slice(idx + 1);
 
-  const prevScore = decodeScoreChar(out[scoresKey].charAt(idx));
+  const prevScore = decodeScoreChar(String(out[scoresKey]).charAt(idx));
   const nextScore = Math.min(10, Math.max(0, Math.round(result.score)));
   const mergedScore =
     prevScore === null ? nextScore : Math.max(prevScore, nextScore);
   const mergedScoreChar = encodeScoreChar(mergedScore);
   out[scoresKey] =
-    out[scoresKey].slice(0, idx) + mergedScoreChar + out[scoresKey].slice(idx + 1);
+    String(out[scoresKey]).slice(0, idx) + mergedScoreChar + String(out[scoresKey]).slice(idx + 1);
 
   out.lastLessonNum = n;
   out.lastLevel = Math.min(4, Math.max(1, Math.round(result.level)));

@@ -29,7 +29,7 @@ describe('lesson ID mapping (all 112 lessons, reversible)', () => {
       const hostId = numberToHostId(n);
       expect(hostId).toBe(`lesson_${n}`);
       expect(hostIdToNumber(hostId)).toBe(n);
-      expect(hostIdToGameKey(hostId)).toBe(`lesson:${n}`);
+      expect(hostIdToGameKey(hostId!)).toBe(`lesson:${n}`);
       expect(gameKeyToHostId(`lesson:${n}`)).toBe(`lesson_${n}`);
     }
   });
@@ -133,8 +133,8 @@ describe('extraState encoding (11 keys)', () => {
     });
     expect(merged.stars_1_56).toHaveLength(56);
     expect(merged.scores_1_56).toHaveLength(56);
-    expect(merged.stars_1_56.charAt(55)).toBe('3');
-    expect(merged.scores_1_56.charAt(55)).toBe('A');
+    expect(String(merged.stars_1_56).charAt(55)).toBe('3');
+    expect(String(merged.scores_1_56).charAt(55)).toBe('A');
     expect(merged.stars_57_112).toBe('0'.repeat(56));
   });
 
@@ -148,8 +148,8 @@ describe('extraState encoding (11 keys)', () => {
       stage: 'Practice',
       completedAt: '2026-11-22T00:00:00.000Z',
     });
-    expect(merged.scores_57_112.charAt(0)).toBe('A');
-    expect(merged.stars_57_112.charAt(0)).toBe('3');
+    expect(String(merged.scores_57_112).charAt(0)).toBe('A');
+    expect(String(merged.stars_57_112).charAt(0)).toBe('3');
     expect(merged.scores_1_56).toBe('-'.repeat(56));
   });
 
@@ -337,8 +337,8 @@ describe('half-boundary sanity', () => {
       stage: 'Warm-Up',
       completedAt: '2026-11-22T01:00:00.000Z',
     });
-    expect(next.stars_1_56.charAt(55)).toBe('1');
-    expect(next.stars_57_112.charAt(0)).toBe('1');
+    expect(String(next.stars_1_56).charAt(55)).toBe('1');
+    expect(String(next.stars_57_112).charAt(0)).toBe('1');
   });
 });
 

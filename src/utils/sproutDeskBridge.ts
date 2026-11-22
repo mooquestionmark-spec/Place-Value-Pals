@@ -39,6 +39,19 @@ type HostIncomingMessage =
   | { type: 'HOST_INIT'; sessionId?: string; progress?: HostInitProgress; studentId?: string; studentName?: string; canUnlockNewLevelToday?: boolean }
   | { type: 'HOST_STATE_SYNC'; eventId?: string; sessionId?: string; accepted?: unknown; progress?: HostInitProgress; canUnlockNewLevelToday?: boolean; reason?: string };
 
+interface HostSyncPayload {
+  eventId?: string;
+  sessionId?: string;
+  accepted?: unknown;
+  progress?: HostInitProgress;
+  canUnlockNewLevelToday?: boolean;
+  reason?: string;
+}
+
+type HostIncomingMessage =
+  | { type: 'HOST_INIT'; sessionId?: string; progress?: HostInitProgress; studentId?: string; studentName?: string; canUnlockNewLevelToday?: boolean }
+  | ({ type: 'HOST_STATE_SYNC' } & HostSyncPayload);
+
 function isValidHostInitPayload(msg: unknown): msg is HostIncomingMessage {
   return (
     typeof msg === 'object' &&
@@ -47,7 +60,7 @@ function isValidHostInitPayload(msg: unknown): msg is HostIncomingMessage {
   );
 }
 
-function looksLikeHostSync(msg: unknown): msg is HostIncomingMessage {
+function looksLikeHostSync(msg: unknown): msg is ({ type: 'HOST_STATE_SYNC' } & HostSyncPayload) {
   return (
     typeof msg === 'object' &&
     msg !== null &&

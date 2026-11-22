@@ -203,21 +203,27 @@ describe('SproutDeskBridge protocol', () => {
       },
       HOST_ORIGIN
     );
+    expect(onStateSync).toHaveBeenCalledTimes(1);
     expect(onStateSync.mock.calls[0][1]).toBe(false);
 
-    // Strict true — accepted.
+    // Strict true — accepted. A fresh event, since the host already answered
+    // (and rejected) the first one; that pending entry is consumed.
+    const retry = bridge.sendLessonEvent('LEVEL_COMPLETED', {
+      ...SAMPLE_RESULT,
+      completedAt: '2026-11-22T01:00:00.000Z',
+    })!;
     env.dispatch(
       {
         type: 'HOST_STATE_SYNC',
-        eventId: event.eventId,
+        eventId: retry.eventId,
         sessionId: 'sess-1',
         accepted: true,
         progress: { completedLevels: ['lesson_7'], extraState: {} },
       },
       HOST_ORIGIN
     );
-    const second = onStateSync.mock.calls[1];
-    expect(second[1]).toBe(true);
+    expect(onStateSync).toHaveBeenCalledTimes(2);
+    expect(onStateSync.mock.calls[1][1]).toBe(true);
     bridge.stop();
   });
 
