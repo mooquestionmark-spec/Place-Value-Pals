@@ -23,6 +23,8 @@ interface HomeHubProps {
   onSelectLevel: (level: LevelNumber | null) => void;
   onStartLesson: (lesson: CurriculumLesson) => void;
   canStartLesson: (lesson: CurriculumLesson) => boolean;
+  /** Embedded mode: host-supplied records replace the localStorage lookup. */
+  completedOverride?: Record<string, LessonCompletionRecord>;
 }
 
 const LEVEL_PASTEL_THEME: Record<
@@ -58,9 +60,10 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   onSelectLevel,
   onStartLesson,
   canStartLesson,
+  completedOverride,
 }) => {
   const levelList: LevelNumber[] = [1, 2, 3, 4];
-  const todaysQuest = getTodaysQuest(studentId, preferredLevel);
+  const todaysQuest = getTodaysQuest(studentId, preferredLevel, completedOverride);
   const totalLessons = CURRICULUM_LESSONS.length;
   const completedEntries = Object.values(completedLessons);
   const totalCompletedCount = completedEntries.length;

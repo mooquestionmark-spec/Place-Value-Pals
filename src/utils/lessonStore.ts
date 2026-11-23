@@ -65,12 +65,14 @@ export function markLessonCompleted(
  * Picks the student's next uncompleted lesson in the 112-lesson sequence.
  * If preferredLevel is set (e.g., #level=2 from SproutDesk) and has remaining lessons,
  * picks the next uncompleted lesson in that level first.
+ * Pass completedOverride to skip the localStorage read (embedded host state).
  */
 export function getTodaysQuest(
   studentId: string,
-  preferredLevel: LevelNumber | null = null
+  preferredLevel: LevelNumber | null = null,
+  completedOverride?: Record<string, LessonCompletionRecord>
 ): CurriculumLesson {
-  const completed = getCompletedLessons(studentId);
+  const completed = completedOverride ?? getCompletedLessons(studentId);
 
   if (preferredLevel) {
     const inLevel = CURRICULUM_LESSONS.find(

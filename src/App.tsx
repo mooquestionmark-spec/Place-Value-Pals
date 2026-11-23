@@ -72,16 +72,17 @@ export default function App() {
   );
 
   // Standalone completion records (localStorage). Not used once embedded.
+  // Inside a frame, skip the initial read entirely — the host is the source of truth.
+  const isFramed =
+    typeof window !== 'undefined' && window.parent !== window;
   const [standaloneCompleted, setStandaloneCompleted] = useState<
     Record<string, LessonCompletionRecord>
-  >(() => getCompletedLessons(initialLaunch.studentId));
+  >(() => (isFramed ? {} : getCompletedLessons(initialLaunch.studentId)));
 
   // Embedded host state (SproutDesk as source of truth once HOST_INIT lands).
   const [embeddedHostState, setEmbeddedHostState] = useState<EmbeddedHostState | null>(null);
   const [embeddedRecords, setEmbeddedRecords] = useState<Record<string, EmbeddedLessonRecord>>({});
-  const [awaitingHostInit, setAwaitingHostInit] = useState<boolean>(
-    typeof window !== 'undefined' && window.parent !== window
-  );
+  const [awaitingHostInit, setAwaitingHostInit] = useState<boolean>(isFramed);
   const [saveState, setSaveState] = useState<'idle' | 'pending' | 'saved' | 'rejected'>('idle');
   const [syncNotice, setSyncNotice] = useState<string>('');
   const bridgeRef = useRef<SproutDeskBridge | null>(null);
@@ -142,6 +143,7 @@ export default function App() {
   useEffect(() => {
     const onHashChange = () => {
       if (bridgeRef.current?.isEmbeddedEstablished) return; // host owns state
+      if (isFramed) return; // framed, handshake not finished — never touch storage
       const parsed = parseLaunchHash();
       setLaunchContext(parsed);
       setCompletedLessonsSafe(getCompletedLessons(parsed.studentId));
@@ -355,6 +357,7 @@ export default function App() {
             onSelectLevel={setSelectedLevel}
             onStartLesson={handleStartLesson}
             canStartLesson={canStartLesson}
+            completedOverride={isEmbedded ? embeddedRecords : undefined}
             dailyLockNotice={
               dailyLockActive
                 ? 'You finished today’s new quest! Ask a parent to unlock another one, or replay a favorite lesson. A new lesson unlocks tomorrow.'
